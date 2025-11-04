@@ -95,28 +95,34 @@ function App() {
 
   /**
    * Copies the current password to the clipboard.
-   * Uses document.execCommand for compatibility within iframes.
+   * Uses modern Clipboard API with fallback for older browsers.
    */
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     if (!password) return;
 
-    const el = document.createElement('textarea');
-    el.value = password;
-    el.setAttribute('readonly', '');
-    el.style.position = 'absolute';
-    el.style.left = '-9999px';
-    document.body.appendChild(el);
-    el.select();
-    
     try {
-      document.execCommand('copy');
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000); // Reset copied message
+      // Try modern Clipboard API first
+      if (navigator.clipboard && globalThis.isSecureContext) {
+        await navigator.clipboard.writeText(password);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } else {
+        // Fallback for older browsers
+        const el = document.createElement('textarea');
+        el.value = password;
+        el.setAttribute('readonly', '');
+        el.style.position = 'absolute';
+        el.style.left = '-9999px';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     } catch (err) {
       console.error('Failed to copy password: ', err);
     }
-    
-    document.body.removeChild(el);
   };
 
   /**
