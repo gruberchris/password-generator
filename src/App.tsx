@@ -7,12 +7,46 @@ const NUMBER_CHARS = '0123456789';
 const SYMBOL_CHARS = '~!@#$%^&*()_+-=[]{}|;:,./<>?';
 
 /**
+ * Returns a uniformly distributed integer in [0, maxExclusive) using the Web
+ * Crypto CSPRNG.
+ *
+ * Math.random must not be used for anything a password depends on: V8
+ * implements it as xorshift128+, whose internal state can be recovered from a
+ * short run of outputs, which would expose passwords generated before and
+ * after any the attacker observed.
+ *
+ * Rejection sampling discards the tail of the 32-bit range that does not
+ * divide evenly by maxExclusive. A plain modulo would bias the result toward
+ * lower values -- SYMBOL_CHARS is 28 characters and does not divide 2^32
+ * evenly, so the skew would be real rather than theoretical.
+ *
+ * @param {number} maxExclusive - Exclusive upper bound; must be a positive integer.
+ */
+function secureRandomInt(maxExclusive: number): number {
+  if (!Number.isInteger(maxExclusive) || maxExclusive <= 0) {
+    throw new RangeError('maxExclusive must be a positive integer');
+  }
+
+  const range = 0x100000000; // 2^32, the number of values a Uint32 can hold
+  const limit = range - (range % maxExclusive);
+  const buffer = new Uint32Array(1);
+
+  let value: number;
+  do {
+    globalThis.crypto.getRandomValues(buffer);
+    value = buffer[0];
+  } while (value >= limit);
+
+  return value % maxExclusive;
+}
+
+/**
  * Shuffles an array in place using the Fisher-Yates algorithm.
  * @param {Array<any>} array - The array to shuffle.
  */
 function shuffleArray<T>(array: T[]): T[] {
   for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = secureRandomInt(i + 1);
     [array[i], array[j]] = [array[j], array[i]];
   }
   return array;
@@ -48,19 +82,19 @@ function App() {
     // Build the character pool and guaranteed characters list
     if (useUppercase) {
       charPool += UPPERCASE_CHARS;
-      guaranteedChars.push(UPPERCASE_CHARS[Math.floor(Math.random() * UPPERCASE_CHARS.length)]);
+      guaranteedChars.push(UPPERCASE_CHARS[secureRandomInt(UPPERCASE_CHARS.length)]);
     }
     if (useLowercase) {
       charPool += LOWERCASE_CHARS;
-      guaranteedChars.push(LOWERCASE_CHARS[Math.floor(Math.random() * LOWERCASE_CHARS.length)]);
+      guaranteedChars.push(LOWERCASE_CHARS[secureRandomInt(LOWERCASE_CHARS.length)]);
     }
     if (useNumbers) {
       charPool += NUMBER_CHARS;
-      guaranteedChars.push(NUMBER_CHARS[Math.floor(Math.random() * NUMBER_CHARS.length)]);
+      guaranteedChars.push(NUMBER_CHARS[secureRandomInt(NUMBER_CHARS.length)]);
     }
     if (useSymbols) {
       charPool += SYMBOL_CHARS;
-      guaranteedChars.push(SYMBOL_CHARS[Math.floor(Math.random() * SYMBOL_CHARS.length)]);
+      guaranteedChars.push(SYMBOL_CHARS[secureRandomInt(SYMBOL_CHARS.length)]);
     }
 
     // Handle case where no options are selected
@@ -74,7 +108,7 @@ function App() {
 
     // Fill the rest of the password
     for (let i = 0; i < remainingLength; i++) {
-      passwordChars.push(charPool[Math.floor(Math.random() * charPool.length)]);
+      passwordChars.push(charPool[secureRandomInt(charPool.length)]);
     }
 
     // Shuffle the final password array to mix guaranteed chars
